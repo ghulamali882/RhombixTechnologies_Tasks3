@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BookHaven - Personal Library Manager</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Playfair Display', 'serif'],
+                    },
+                    colors: {
+                        primary: '#3b82f6',
+                        secondary: '#8b5cf6',
+                        accent: '#f59e0b',
+                        dark: '#0f172a',
+                        darker: '#020617',
+                        surface: '#1e293b',
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out',
+                        'slide-up': 'slideUp 0.4s ease-out',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
+            min-height: 100vh;
+        }
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .book-card {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+        .book-card:hover {
+            transform: translateY(-8px) rotateX(2deg);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 8px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(30, 41, 59, 0.5);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #475569;
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+        .status-badge {
+            transition: all 0.3s ease;
+        }
+        .status-badge:hover {
+            transform: scale(1.05);
+        }
+        .gradient-text {
+            background: linear-gradient(135deg, #60a5fa 0%, #a78bfa 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+    </style>
+</head>
+<body class="text-gray-100 antialiased overflow-x-hidden">
+
+    <!-- Navigation -->
+    <nav class="fixed top-0 w-full z-50 glass-panel border-b border-gray-700/50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-br from-primary to-secondary rounded-xl flex items-center justify-center shadow-lg">
+                        <i class="fas fa-book-open text-white text-lg"></i>
+                    </div>
+                    <span class="text-2xl font-serif font-bold gradient-text">BookHaven</span>
+                </div>
+                <div class="hidden md:flex items-center space-x-8">
+                    <button onclick="switchView('library')" class="nav-btn text-gray-300 hover:text-white transition-colors font-medium" id="nav-library">
+                        <i class="fas fa-books mr-2"></i>Library
+                    </button>
+                    <button onclick="switchView('borrowed')" class="nav-btn text-gray-300 hover:text-white transition-colors font-medium" id="nav-borrowed">
+                        <i class="fas fa-hand-holding-heart mr-2"></i>Borrowed
+                        <span id="borrowed-count" class="ml-2 bg-accent text-xs px-2 py-0.5 rounded-full hidden">0</span>
+                    </button>
+                    <button onclick="switchView('history')" class="nav-btn text-gray-300 hover:text-white transition-colors font-medium" id="nav-history">
+                        <i class="fas fa-history mr-2"></i>History
+                    </button>
+                    <button onclick="switchView('stats')" class="nav-btn text-gray-300 hover:text-white transition-colors font-medium" id="nav-stats">
+                        <i class="fas fa-chart-pie mr-2"></i>Stats
+                    </button>
+                </div>
+                <button onclick="openAddModal()" class="bg-gradient-to-r from-primary to-secondary hover:from-blue-600 hover:to-purple-600 text-white px-6 py-2 rounded-full font-medium transition-all transform hover:scale-105 shadow-lg flex items-center">
+                    <i class="fas fa-plus mr-2"></i>Add Book
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="pt-24 pb-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        
+        <!-- Search & Filter Section -->
+        <section class="mb-8 animate-fade-in">
+            <div class="glass-panel rounded-2xl p-6 shadow-2xl">
+                <div class="flex flex-col md:flex-row gap-4 items-center justify-between">
+                    <div class="relative flex-1 w-full">
+                        <i class="fas fa-search absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                        <input type="text" id="searchInput" placeholder="Search by title, author, or ISBN..." 
+                            class="w-full bg-gray-800/50 border border-gray-600 rounded-xl py-3 pl-12 pr-4 text-white placeholder-gray-400 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/50 transition-all"
+                            oninput="handleSearch(this.value)">
+                    </div>
+                    <div class="flex gap-3 w-full md:w-auto overflow-x-auto pb-2 md:pb-0">
+                        <select id="categoryFilter" onchange="filterByCategory(this.value)" 
+                            class="bg-gray-800/50 border border-gray-600 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-primary min-w-[140px]">
+                            <option value="all">All Categories</option>
+                            <option value="Fiction">Fiction</option>
+                            <option value="Non-Fiction">Non-Fiction</option>
+                            <option value="Science">Science</option>
+                            <option value="Technology">Technology</option>
+                            <option value="History">History</option>
+                            <option value="Biography">Biography</option>
+                            <option value="Philosophy">Philosophy</option>
+                            <option value="Art">Art</option>
+                        </select>
+                        <select id="statusFilter" onchange="filterByStatus(this.value)" 
+                            class="bg-gray-800/50 border border-gray-600 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-primary min-w-[140px]">
+                            <option value="all">All Status</option>
+                            <option value="available">Available</option>
+                            <option value="borrowed">Borrowed</option>
+                            <option value="reading">Currently Reading</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Stats Overview (Mini) -->
+        <section id="mini-stats" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8 animate-slide-up">
+            <div class="glass-panel rounded-xl p-4 border-l-4 border-primary">
+                <div class="text-gray-400 text-sm font-medium">Total Books</div>
+                <div class="text-2xl font-bold text-white mt-1" id="stat-total">0</div>
+            </div>
+            <div class="glass-panel rounded-xl p-4 border-l-4 border-green-500">
+                <div class="text-gray-400 text-sm font-medium">Available</div>
+                <div class="text-2xl font-bold text-white mt-1" id="stat-available">0</div>
+            </div>
+            <div class="glass-panel rounded-xl p-4 border-l-4 border-accent">
+                <div class="text-gray-400 text-sm font-medium">Borrowed</div>
+                <div class="text-2xl font-bold text-white mt-1" id="stat-borrowed">0</div>
+            </div>
+            <div class="glass-panel rounded-xl p-4 border-l-4 border-secondary">
+                <div class="text-gray-400 text-sm font-medium">Reading Now</div>
+                <div class="text-2xl font-bold text-white mt-1" id="stat-reading">0</div>
+            </div>
+        </section>
+
+        <!-- Views Container -->
+        <div id="view-container">
+            
+            <!-- Library Grid View -->
+            <div id="library-view" class="view-section">
+                <div class="flex justify-between items-center mb-6">
+                    <h2 class="text-2xl font-serif font-bold text-white">My Library</h2>
+                    <div class="flex gap-2">
+                        <button onclick="setViewMode('grid')" class="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 transition-colors text-primary" id="btn-grid">
+                            <i class="fas fa-th-large"></i>
+                        </button>
+                        <button onclick="setViewMode('list')" class="p-2 rounded-lg bg-gray-800 hover:bg-gray-700 transition-colors text-gray-400" id="btn-list">
+                            <i class="fas fa-list"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div id="books-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <!-- Books will be rendered here -->
+                </div>
+                
+                <div id="empty-state" class="hidden text-center py-20">
+                    <div class="w-24 h-24 mx-auto mb-4 rounded-full bg-gray-800 flex items-center justify-center">
+                        <i class="fas fa-book text-4xl text-gray-600"></i>
+                    </div>
+                    <h3 class="text-xl font-semibold text-gray-300 mb-2">No books found</h3>
+                    <p class="text-gray-500">Try adjusting your search or add a new book to your library.</p>
+                </div>
+            </div>
+
+            <!-- Borrowed Books View -->
+            <div id="borrowed-view" class="view-section hidden">
+                <h2 class="text-2xl font-serif font-bold text-white mb-6">Borrowed Books</h2>
+                <div id="borrowed-list" class="space-y-4">
+                    <!-- Borrowed books rendered here -->
+                </div>
+            </div>
+
+            <!-- History View -->
+            <div id="history-view" class="view-section hidden">
+                <h2 class="text-2xl font-serif font-bold text-white mb-6">Borrowing History</h2>
+                <div class="glass-panel rounded-xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left">
+                            <thead class="bg-gray-800/50 text-gray-400 text-sm uppercase">
+                                <tr>
+                                    <th class="px-6 py-4 font-medium">Book</th>
+                                    <th class="px-6 py-4 font-medium">Action</th>
+                                    <th class="px-6 py-4 font-medium">Person</th>
+                                    <th class="px-6 py-4 font-medium">Date</th>
+                                    <th class="px-6 py-4 font-medium">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-table-body" class="divide-y divide-gray-700">
+                                <!-- History items rendered here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Statistics View -->
+            <div id="stats-view" class="view-section hidden">
+                <h2 class="text-2xl font-serif font-bold text-white mb-6">Library Statistics</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="glass-panel rounded-2xl p-6">
+                        <h3 class="text-lg font-semibold mb-4 text-gray-300">Books by Category</h3>
+                        <div id="category-stats" class="space-y-3">
+                            <!-- Category bars rendered here -->
+                        </div>
+                    </div>
+                    <div class="glass-panel rounded-2xl p-6">
+                        <h3 class="text-lg font-semibold mb-4 text-gray-300">Reading Activity</h3>
+                        <div class="space-y-4">
+                            <div class="flex justify-between items-center p-4 bg-gray-800/30 rounded-lg">
+                                <span class="text-gray-400">Most Read Genre</span>
+                                <span class="font-semibold text-primary" id="top-genre">-</span>
+                            </div>
+                            <div class="flex justify-between items-center p-4 bg-gray-800/30 rounded-lg">
+                                <span class="text-gray-400">Average Books/Month</span>
+                                <span class="font-semibold text-secondary" id="avg-books">-</span>
+                            </div>
+                            <div class="flex justify-between items-center p-4 bg-gray-800/30 rounded-lg">
+                                <span class="text-gray-400">Completion Rate</span>
+                                <span class="font-semibold text-green-400" id="completion-rate">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Add/Edit Book Modal -->
+    <div id="book-modal" class="fixed inset-0 z-50 hidden overflow-y-auto" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+        <div class="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
+            <div class="fixed inset-0 bg-gray-900/80 backdrop-blur-sm transition-opacity" aria-hidden="true" onclick="closeModal()"></div>
+            <span class="hidden sm:inline-block sm:align-middle sm:h-screen" aria-hidden="true">&#8203;</span>
+            <div class="inline-block align-bottom glass-panel rounded-2xl text-left overflow-hidden shadow-2xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg w-full border border-gray-700">
+                <div class="px-6 py-4 border-b border-gray-700 flex justify-between items-center">
+                    <h3 class="text-lg font-semibold text-white" id="modal-title">Add New Book</h3>
+                    <button onclick="closeModal()" class="text-gray-400 hover:text-white transition-colors">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+                <form id="book-form" onsubmit="handleBookSubmit(event)" class="px-6 py-6 space-y-4">
+                    <input type="hidden" id="book-id">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-1">Title</label>
+                        <input type="text" id="book-title" required class="w-full bg-gray-800/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-1">Author</label>
+                        <input type="text" id="book-author" required class="w-full bg-gray-800/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+                    </div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">Category</label>
+                            <select id="book-category" class="w-full bg-gray-800/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+                                <option value="Fiction">Fiction</option>
+                                <option value="Non-Fiction">Non-Fiction</option>
+                                <option value="Science">Science</option>
+                                <option value="Technology">Technology</option>
+                                <option value="History">History</option>
+                                <option value="Biography">Biography</option>
+                                <option value="Philosophy">Philosophy</option>
+                                <option value="Art">Art</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-gray-400 mb-1">ISBN</label>
+                            <input type="text" id="book-isbn" class="w-full bg-gray-800/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-1">Cover Image URL</label>
+                        <input type="url" id="book-cover" placeholder="https://example.com/cover.jpg" class="w-full bg-gray-800/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-400 mb-1">Description</label>
+                        <textarea id="book-description" rows="3" class="w-full bg-gray-800/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary resize-none"></textarea>
+                    </div>
+                    <div class="flex gap-3 pt-4">
+                        <button type="button" onclick="closeModal()" class="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2 rounded-lg transition-colors">Cancel</button>
+                        <button type="submit" class="flex-1 bg-gradient-to-r from-primary to-secondary hover:from-blue-600 hover:to-purple-600 text-white py-2 rounded-lg transition-all transform hover:scale-[1.02]">Save Book</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Borrow Modal -->
+    <div id="borrow-modal" class="fixed inset-0 z-50 hidden overflow-y-auto">
+        <div class="flex items-center justify-center min-h-screen px-4">
+            <div class="fixed inset-0 bg-gray-900/80 backdrop-blur-sm" onclick="closeBorrowModal()"></div>
+            <div class="relative glass-panel rounded-2xl max-w-md w-full p-6 border border-gray-700 transform transition-all">
+                <h3 class="text-xl font-semibold text-white mb-4">Lend Book</h3>
+                <div class="mb-4">
+                    <p class="text-gray-400 text-sm mb-1">Book</p>
+                    <p class="text-white font-medium" id="borrow-book-title"></p>
+                </div>
+                <form onsubmit="handleBorrowSubmit(event)">
+                    <input type="hidden" id="borrow-book-id">
+                    <div class="mb-4">
+                        <label class="block text-sm font-medium text-gray-400 mb-1">Borrower Name</label>
+                        <input type="text" id="borrower-name" required class="w-full bg-gray-800/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary">
+                    </div>
+                    <div class="mb-6">
+                        <label class="block text-sm font-medium text-gray-400 mb-1">Expected Return Date</label>
+                        <input type="date" id="return-date" required class="w-full bg-gray-800/50 border border-gray-600 rounded-lg px-4 py-2 text-white focus:outline-none focus:border-primary">
+                    </div>
+                    <div class="flex gap-3">
+                        <button type="button" onclick="closeBorrowModal()" class="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-2 rounded-lg transition-colors">Cancel</button>
+                        <button type="submit" class="flex-1 bg-accent hover:bg-amber-600 text-white py-2 rounded-lg transition-colors">Confirm Lending</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-4 right-4 transform translate-y-20 opacity-0 transition-all duration-300 z-50">
+        <div class="glass-panel border border-gray-700 rounded-lg px-6 py-3 shadow-2xl flex items-center space-x-3">
+            <i id="toast-icon" class="fas fa-check-circle text-green-400"></i>
+            <span id="toast-message" class="text-white font-medium">Operation successful</span>
+        </div>
+    </div>
+
+    <script>
+        // State Management
+        let books = JSON.parse(localStorage.getItem('bookHaven_books')) || [];
+        let history = JSON.parse(localStorage.getItem('bookHaven_history')) || [];
+        let currentView = 'library';
+        let viewMode = 'grid';
+        let searchTerm = '';
+        let categoryFilter = 'all';
+        let statusFilter = 'all';
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            if (books.length === 0) {
+                // Add sample data for demonstration
+                addSampleData();
+            }
+            renderAll();
+            updateStats();
+        });
+
+        function addSampleData() {
+            const sampleBooks = [
+                {
+                    id: Date.now() + 1,
+                    title: "The Great Gatsby",
+                    author: "F. Scott Fitzgerald",
+                    category: "Fiction",
+                    isbn: "978-0743273565",
+                    cover: "https://images.unsplash.com/photo-1544947950-fa07a98d237f?w=400&q=80",
+                    description: "A novel set in the Jazz Age that tells the story of Jay Gatsby's unrequited love for Daisy Buchanan.",
+                    status: "available",
+                    borrowedBy: null,
+                    borrowDate: null,
+                    returnDate: null
+                },
+                {
+                    id: Date.now() + 2,
+                    title: "Sapiens: A Brief History of Humankind",
+                    author: "Yuval Noah Harari",
+                    category: "History",
+                    isbn: "978-0062316097",
+                    cover: "https://images.unsplash.com/photo-1589829085413-56de8ae18c73?w=400&q=80",
+                    description: "Explores how biology and history have defined us and enhanced our understanding of what it means to be human.",
+                    status: "reading",
+                    borrowedBy: null,
+                    borrowDate: null,
+                    returnDate: null
+                },
+                {
+                    id: Date.now() + 3,
+                    title: "Clean Code",
+                    author: "Robert C. Martin",
+                    category: "Technology",
+                    isbn: "978-0132350884",
+                    cover: "https://images.unsplash.com/photo-1532012197267-da84d127e765?w=400&q=80",
+                    description: "Even bad code can function. But if code isn't clean, it can bring a development organization to its knees.",
+                    status: "borrowed",
+                    borrowedBy: "John Doe",
+                    borrowDate: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
+                    returnDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+                }
+            ];
+            books = sampleBooks;
+            saveData();
+        }
+
+        function saveData() {
+            localStorage.setItem('bookHaven_books', JSON.stringify(books));
+            localStorage.setItem('bookHaven_history', JSON.stringify(history));
+        }
+
+        // View Management
+        function switchView(view) {
+            currentView = view;
+            
+            // Update nav active states
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('text-white', 'bg-gray-800/50');
+                btn.classList.add('text-gray-300');
+            });
+            document.getElementById(`nav-${view}`).classList.add('text-white', 'bg-gray-800/50');
+            document.getElementById(`nav-${view}`).classList.remove('text-gray-300');
+            
+            // Show/hide views
+            document.querySelectorAll('.view-section').forEach(section => {
+                section.classList.add('hidden');
+            });
+            document.getElementById(`${view}-view`).classList.remove('hidden');
+            
+            renderAll();
+        }
+
+        function setViewMode(mode) {
+            viewMode = mode;
+            document.getElementById('btn-grid').classList.toggle('text-primary', mode === 'grid');
+            document.getElementById('btn-grid').classList.toggle('text-gray-400', mode !== 'grid');
+            document.getElementById('btn-list').classList.toggle('text-primary', mode === 'list');
+            document.getElementById('btn-list').classList.toggle('text-gray-400', mode !== 'list');
+            renderLibrary();
+        }
+
+        // Filtering
+        function handleSearch(term) {
+            searchTerm = term.toLowerCase();
+            renderLibrary();
+        }
+
+        function filterByCategory(category) {
+            categoryFilter = category;
+            renderLibrary();
+        }
+
+        function filterByStatus(status) {
+            statusFilter = status;
+            renderLibrary();
+        }
+
+        function getFilteredBooks() {
+            return books.filter(book => {
+                const matchesSearch = !searchTerm || 
+                    book.title.toLowerCase().includes(searchTerm) || 
+                    book.author.toLowerCase().includes(searchTerm) ||
+                    (book.isbn && book.isbn.includes(searchTerm));
+                
+                const matchesCategory = categoryFilter === 'all' || book.category === categoryFilter;
+                const matchesStatus = statusFilter === 'all' || book.status === statusFilter;
+                
+                return matchesSearch && matchesCategory && matchesStatus;
+            });
+        }
+
+        // Rendering
+        function renderAll() {
+            renderLibrary();
+            renderBorrowed();
+            renderHistory();
+            renderStats();
+            updateStats();
+        }
+
+        function renderLibrary() {
+            const container = document.getElementById('books-grid');
+            const filtered = getFilteredBooks();
+            
+            if (filtered.length === 0) {
+                container.innerHTML = '';
+                document.getElementById('empty-state').classList.remove('hidden');
+                return;
+            }
+            
+            document.getElementById('empty-state').classList.add('hidden');
+            
+            if (viewMode === 'grid') {
+                container.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6';
+                container.innerHTML = filtered.map(book => `
+                    <div class="book-card glass-panel rounded-xl overflow-hidden border border-gray-700/50 relative group">
+                        <div class="relative h-64 overflow-hidden">
+                            <img src="${book.cover || 'https://via.placeholder.com/400x600?text=No+Cover'}" 
+                                alt="${book.title}" 
+                                class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                                onerror="this.src='https://via.placeholder.com/400x600?text=No+Cover'">
+                            <div class="absolute inset-0 bg-gradient-to-t from-gray-900 via-transparent to-transparent opacity-60"></div>
+                            <div class="absolute top-2 right-2">
+                                <span class="status-badge px-3 py-1 rounded-full text-xs font-semibold ${getStatusColor(book.status)}">
+                                    ${book.status}
+                                </span>
+                            </div>
+                            <div class="absolute bottom-0 left-0 right-0 p-4 translate-y-2 group-hover:translate-y-0 transition-transform">
+                                <h3 class="text-lg font-bold text-white line-clamp-2">${book.title}</h3>
+                                <p class="text-gray-300 text-sm">${book.author}</p>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <div class="flex items-center justify-between mb-3">
+                                <span class="text-xs text-gray-400 bg-gray-800/50 px-2 py-1 rounded">${book.category}</span>
+                                ${book.isbn ? `<span class="text-xs text-gray-500">ISBN: ${book.isbn}</span>` : ''}
+                            </div>
+                            <p class="text-gray-400 text-sm line-clamp-2 mb-4 h-10">${book.description || 'No description available.'}</p>
+                            <div class="flex gap-2">
+                                ${getActionButtons(book)}
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                container.className = 'space-y-3';
+                container.innerHTML = filtered.map(book => `
+                    <div class="glass-panel rounded-xl p-4 flex gap-4 items-center border border-gray-700/50 hover:border-gray-600 transition-colors">
+                        <img src="${book.cover || 'https://via.placeholder.com/100x150?text=No+Cover'}" 
+                            alt="${book.title}" 
+                            class="w-16 h-24 object-cover rounded-lg"
+                            onerror="this.src='https://via.placeholder.com/100x150?text=No+Cover'">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center gap-3 mb-1">
+                                <h3 class="text-lg font-bold text-white truncate">${book.title}</h3>
+                                <span class="status-badge px-2 py-0.5 rounded-full text-xs font-semibold ${getStatusColor(book.status)}">
+                                    ${book.status}
+                                </span>
+                            </div>
+                            <p class="text-gray-400 text-sm mb-1">${book.author}</p>
+                            <div class="flex items-center gap-4 text-xs text-gray-500">
+                                <span>${book.category}</span>
+                                ${book.isbn ? `<span>• ${book.isbn}</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            ${getActionButtons(book, true)}
+                        </div>
+                    </div>
+                `).join('');
+            }
+        }
+
+        function getStatusColor(status) {
+            const colors = {
+                'available': 'bg-green-500/20 text-green-400 border border-green-500/30',
+                'borrowed': 'bg-accent/20 text-amber-400 border border-accent/30',
+                'reading': 'bg-secondary/20 text-purple-400 border border-secondary/30'
+            };
+            return colors[status] || colors['available'];
+        }
+
+        function getActionButtons(book, isList = false) {
+            const btnClass = isList ? 'px-3 py-1.5 rounded-lg text-sm' : 'flex-1 py-2 rounded-lg text-sm font-medium';
+            
+            if (book.status === 'borrowed') {
+                return `
+                    <button onclick="returnBook(${book.id})" class="${btnClass} bg-green-500/20 hover:bg-green-500/30 text-green-400 border border-green-500/30 transition-colors">
+                        <i class="fas fa-undo mr-1"></i>Return
+                    </button>
+                    <button onclick="editBook(${book.id})" class="${btnClass} bg-gray-700 hover:bg-gray-600 text-gray-300 transition-colors">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                `;
+            } else if (book.status === 'reading') {
+                return `
+                    <button onclick="markAvailable(${book.id})" class="${btnClass} bg-gray-700 hover:bg-gray-600 text-gray-300 transition-colors">
+                        Finish Reading
+                    </button>
+                    <button onclick="openBorrowModal(${book.id})" class="${btnClass} bg-accent/20 hover:bg-accent/30 text-amber-400 border border-accent/30 transition-colors">
+                        Lend
+                    </button>
+                    <button onclick="editBook(${book.id})" class="${btnClass} bg-gray-700 hover:bg-gray-600 text-gray-300 transition-colors">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                `;
+            } else {
+                return `
+                    <button onclick="startReading(${book.id})" class="${btnClass} bg-primary/20 hover:bg-primary/30 text-blue-400 border border-primary/30 transition-colors">
+                        Read
+                    </button>
+                    <button onclick="openBorrowModal(${book.id})" class="${btnClass} bg-accent/20 hover:bg-accent/30 text-amber-400 border border-accent/30 transition-colors">
+                        Lend
+                    </button>
+                    <button onclick="editBook(${book.id})" class="${btnClass} bg-gray-700 hover:bg-gray-600 text-gray-300 transition-colors">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                `;
+            }
+        }
+
+        function renderBorrowed() {
+            const borrowed = books.filter(b => b.status === 'borrowed');
+            const container = document.getElementById('borrowed-list');
+            
+            document.getElementById('borrowed-count').textContent = borrowed.length;
+            document.getElementById('borrowed-count').classList.toggle('hidden', borrowed.length === 0);
+            
+            if (borrowed.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-12 glass-panel rounded-xl">
+                        <i class="fas fa-hand-holding-heart text-4xl text-gray-600 mb-3"></i>
+                        <p class="text-gray-400">No books currently borrowed</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = borrowed.map(book => {
+                const daysLeft = Math.ceil((new Date(book.returnDate) - new Date()) / (1000 * 60 * 60 * 24));
+                const isOverdue = daysLeft < 0;
+                
+                return `
+                    <div class="glass-panel rounded-xl p-4 flex gap-4 items-center border ${isOverdue ? 'border-red-500/50' : 'border-gray-700/50'}">
+                        <img src="${book.cover || 'https://via.placeholder.com/100x150?text=No+Cover'}" 
+                            alt="${book.title}" 
+                            class="w-20 h-28 object-cover rounded-lg shadow-lg">
+                        <div class="flex-1">
+                            <h3 class="text-lg font-bold text-white mb-1">${book.title}</h3>
+                            <p class="text-gray-400 text-sm mb-2">${book.author}</p>
+                            <div class="flex items-center gap-4 text-sm">
+                                <span class="text-gray-300"><i class="fas fa-user mr-1 text-gray-500"></i> ${book.borrowedBy}</span>
+                                <span class="${isOverdue ? 'text-red-400' : 'text-gray-400'}">
+                                    <i class="fas fa-clock mr-1"></i> 
+                                    ${isOverdue ? `Overdue by ${Math.abs(daysLeft)} days` : `${daysLeft} days left`}
+                                </span>
+                            </div>
+                            <div class="mt-3 flex gap-2">
+                                <button onclick="returnBook(${book.id})" class="px-4 py-1.5 bg-green-500/20 hover:bg-green-500/30 text-green-400 rounded-lg text-sm border border-green-500/30 transition-colors">
+                                    Mark Returned
+                                </button>
+                                <button onclick="sendReminder('${book.borrowedBy}', '${book.title}')" class="px-4 py-1.5 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded-lg text-sm transition-colors">
+                                    Remind
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderHistory() {
+            const tbody = document.getElementById('history-table-body');
+            const sortedHistory = [...history].sort((a, b) => new Date(b.date) - new Date(a.date));
+            
+            if (sortedHistory.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="px-6 py-8 text-center text-gray-500">
+                            No history records yet
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+            
+            tbody.innerHTML = sortedHistory.map(record => `
+                <tr class="hover:bg-gray-800/30 transition-colors">
+                    <td class="px-6 py-4">
+                        <div class="flex items-center">
+                            <div class="h-10 w-8 flex-shrink-0 mr-3">
+                                <img class="h-10 w-8 object-cover rounded" src="${record.bookCover || 'https://via.placeholder.com/40x60'}" alt="">
+                            </div>
+                            <div class="text-sm font-medium text-white">${record.bookTitle}</div>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${record.action === 'borrowed' ? 'bg-accent/20 text-amber-400' : 'bg-green-500/20 text-green-400'}">
+                            ${record.action === 'borrowed' ? 'Lent' : 'Returned'}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-sm text-gray-400">${record.person}</td>
+                    <td class="px-6 py-4 text-sm text-gray-400">${new Date(record.date).toLocaleDateString()}</td>
+                    <td class="px-6 py-4">
+                        <span class="text-sm ${record.returned ? 'text-green-400' : 'text-amber-400'}">
+                            ${record.returned ? 'Completed' : 'Active'}
+                        </span>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function renderStats() {
+            // Category breakdown
+            const categories = {};
+            books.forEach(book => {
+                categories[book.category] = (categories[book.category] || 0) + 1;
+            });
+            
+            const total = books.length;
+            const categoryContainer = document.getElementById('category-stats');
+            
+            if (total === 0) {
+                categoryContainer.innerHTML = '<p class="text-gray-500 text-center py-4">No data available</p>';
+                return;
+            }
+            
+            const sortedCategories = Object.entries(categories).sort((a, b) => b[1] - a[1]);
+            categoryContainer.innerHTML = sortedCategories.map(([cat, count]) => {
+                const percentage = (count / total * 100).toFixed(1);
+                return `
+                    <div class="flex items-center gap-3">
+                        <span class="text-sm text-gray-400 w-24">${cat}</span>
+                        <div class="flex-1 bg-gray-800 rounded-full h-2 overflow-hidden">
+                            <div class="bg-gradient-to-r from-primary to-secondary h-full rounded-full" style="width: ${percentage}%"></div>
+                        </div>
+                        <span class="text-sm text-white font-medium w-12 text-right">${count}</span>
+                    </div>
+                `;
+            }).join('');
+            
+            // Additional stats
+            document.getElementById('top-genre').textContent = sortedCategories[0]?.[0] || '-';
+            
+            const monthsSinceStart = Math.max(1, Math.ceil((Date.now() - (books[0]?.id || Date.now())) / (1000 * 60 * 60 * 24 * 30)));
+            document.getElementById('avg-books').textContent = (total / monthsSinceStart).toFixed(1);
+            
+            const completed = books.filter(b => b.status === 'available').length;
+            document.getElementById('completion-rate').textContent = total > 0 ? `${Math.round((completed / total) * 100)}%` : '0%';
+        }
+
+        function updateStats() {
+            document.getElementById('stat-total').textContent = books.length;
+            document.getElementById('stat-available').textContent = books.filter(b => b.status === 'available').length;
+            document.getElementById('stat-borrowed').textContent = books.filter(b => b.status === 'borrowed').length;
+            document.getElementById('stat-reading').textContent = books.filter(b => b.status === 'reading').length;
+        }
+
+        // Actions
+        function openAddModal() {
+            document.getElementById('book-form').reset();
+            document.getElementById('book-id').value = '';
+            document.getElementById('modal-title').textContent = 'Add New Book';
+            document.getElementById('book-modal').classList.remove('hidden');
+        }
+
+        function editBook(id) {
+            const book = books.find(b => b.id === id);
+            if (!book) return;
+            
+            document.getElementById('book-id').value = book.id;
+            document.getElementById('book-title').value = book.title;
+            document.getElementById('book-author').value = book.author;
+            document.getElementById('book-category').value = book.category;
+            document.getElementById('book-isbn').value = book.isbn || '';
+            document.getElementById('book-cover').value = book.cover || '';
+            document.getElementById('book-description').value = book.description || '';
+            document.getElementById('modal-title').textContent = 'Edit Book';
+            document.getElementById('book-modal').classList.remove('hidden');
+        }
+
+        function closeModal() {
+            document.getElementById('book-modal').classList.add('hidden');
+        }
+
+        function handleBookSubmit(e) {
+            e.preventDefault();
+            
+            const id = document.getElementById('book-id').value;
+            const bookData = {
+                title: document.getElementById('book-title').value,
+                author: document.getElementById('book-author').value,
+                category: document.getElementById('book-category').value,
+                isbn: document.getElementById('book-isbn').value,
+                cover: document.getElementById('book-cover').value,
+                description: document.getElementById('book-description').value,
+            };
+            
+            if (id) {
+                // Edit existing
+                const index = books.findIndex(b => b.id == id);
+                if (index !== -1) {
+                    books[index] = { ...books[index], ...bookData };
+                    showToast('Book updated successfully', 'success');
+                }
+            } else {
+                // Add new
+                const newBook = {
+                    id: Date.now(),
+                    ...bookData,
+                    status: 'available',
+                    borrowedBy: null,
+                    borrowDate: null,
+                    returnDate: null
+                };
+                books.push(newBook);
+                showToast('Book added to library', 'success');
+            }
+            
+            saveData();
+            closeModal();
+            renderAll();
+        }
+
+        function openBorrowModal(bookId) {
+            const book = books.find(b => b.id === bookId);
+            if (!book) return;
+            
+            document.getElementById('borrow-book-id').value = bookId;
+            document.getElementById('borrow-book-title').textContent = book.title;
+            document.getElementById('borrower-name').value = '';
+            document.getElementById('return-date').value = '';
+            document.getElementById('borrow-modal').classList.remove('hidden');
+        }
+
+        function closeBorrowModal() {
+            document.getElementById('borrow-modal').classList.add('hidden');
+        }
+
+        function handleBorrowSubmit(e) {
+            e.preventDefault();
+            
+            const bookId = parseInt(document.getElementById('borrow-book-id').value);
+            const borrower = document.getElementById('borrower-name').value;
+            const returnDate = document.getElementById('return-date').value;
+            
+            const bookIndex = books.findIndex(b => b.id === bookId);
+            if (bookIndex === -1) return;
+            
+            books[bookIndex].status = 'borrowed';
+            books[bookIndex].borrowedBy = borrower;
+            books[bookIndex].borrowDate = new Date().toISOString();
+            books[bookIndex].returnDate = new Date(returnDate).toISOString();
+            
+            history.push({
+                id: Date.now(),
+                bookId: bookId,
+                bookTitle: books[bookIndex].title,
+                bookCover: books[bookIndex].cover,
+                action: 'borrowed',
+                person: borrower,
+                date: new Date().toISOString(),
+                returned: false
+            });
+            
+            saveData();
+            closeBorrowModal();
+            renderAll();
+            showToast(`Book lent to ${borrower}`, 'success');
+        }
+
+        function returnBook(id) {
+            const bookIndex = books.findIndex(b => b.id === id);
+            if (bookIndex === -1) return;
+            
+            const book = books[bookIndex];
+            const borrower = book.borrowedBy;
+            
+            book.status = 'available';
+            book.borrowedBy = null;
+            book.borrowDate = null;
+            book.returnDate = null;
+            
+            // Update history
+            const historyRecord = history.find(h => h.bookId === id && !h.returned);
+            if (historyRecord) {
+                historyRecord.returned = true;
+                historyRecord.returnDate = new Date().toISOString();
+            }
+            
+            history.push({
+                id: Date.now(),
+                bookId: id,
+                bookTitle: book.title,
+                bookCover: book.cover,
+                action: 'returned',
+                person: borrower,
+                date: new Date().toISOString(),
+                returned: true
+            });
+            
+            saveData();
+            renderAll();
+            showToast('Book returned to library', 'success');
+        }
+
+        function startReading(id) {
+            const book = books.find(b => b.id === id);
+            if (book) {
+                book.status = 'reading';
+                saveData();
+                renderAll();
+                showToast('Happy reading!', 'success');
+            }
+        }
+
+        function markAvailable(id) {
+            const book = books.find(b => b.id === id);
+            if (book) {
+                book.status = 'available';
+                saveData();
+                renderAll();
+                showToast('Book marked as finished', 'success');
+            }
+        }
+
+        function sendReminder(borrower, bookTitle) {
+            showToast(`Reminder sent to ${borrower}`, 'info');
+        }
+
+        function showToast(message, type = 'success') {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            const msg = document.getElementById('toast-message');
+            
+            msg.textContent = message;
+            icon.className = type === 'success' ? 'fas fa-check-circle text-green-400' : 'fas fa-info-circle text-blue-400';
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+
+        // Close modals on escape key
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeModal();
+                closeBorrowModal();
+            }
+        });
+    </script>
+</body>
+</html>
